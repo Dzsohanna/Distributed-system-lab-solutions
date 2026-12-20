@@ -14,3 +14,20 @@
 1. **Streaming server stopped mid-stream:** the client got a `grpc.RpcError` with `UNAVAILABLE` after 2 price updates.
 2. **Unary server stopped, call made:** `UNAVAILABLE` immediately (`Connection refused`).
 3. **Same with `wait_for_ready=True`:** the client waited the full 2 s timeout and got `DEADLINE_EXCEEDED`.
+
+### Task 3: Conceptual review
+
+**1. What is generated from `.proto`?**
+Python code: message classes (`*_pb2.py`) and client/server code (`*_pb2_grpc.py`).
+
+**2. Which streaming direction uses `yield` in the server?**
+Server streaming: the server sends many messages with `yield`.
+
+**3. Which streaming direction uses `yield` in the client?**
+Client streaming: the client sends many messages with `yield`.
+
+**4. Why can a gRPC stream deliver replies without an external callback URL?**
+The replies go back on the same open connection that the client started.
+
+**5. What happens to an RPC when the server process exits?**
+The call fails with a `grpc.RpcError` (`UNAVAILABLE`).
