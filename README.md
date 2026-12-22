@@ -46,28 +46,28 @@ The call fails with a `grpc.RpcError` (`UNAVAILABLE`).
 
 ```text
 === MonitorTemperatures ===
->>> SEND reading #1: 31.28 °C
-    <<< ALERT reading #1: High temperature: 31.28 C > 28.0 C
->>> SEND reading #2: 30.97 °C
-    <<< ALERT reading #2: High temperature: 30.97 C > 28.0 C
->>> SEND reading #3: 31.73 °C
-    <<< ALERT reading #3: High temperature: 31.73 C > 28.0 C
->>> SEND reading #4: 28.96 °C
-    <<< ALERT reading #4: High temperature: 28.96 C > 28.0 C
->>> SEND reading #5: 25.15 °C
->>> SEND reading #6: 31.66 °C
-    <<< ALERT reading #6: High temperature: 31.66 C > 28.0 C
->>> SEND reading #7: 24.95 °C
->>> SEND reading #8: 20.37 °C
->>> SEND reading #9: 20.63 °C
->>> SEND reading #10: 27.96 °C
->>> SEND reading #11: 27.26 °C
->>> SEND reading #12: 29.19 °C
-    <<< ALERT reading #12: High temperature: 29.19 C > 28.0 C
->>> SEND reading #13: 27.42 °C
->>> SEND reading #14: 23.58 °C
->>> SEND reading #15: 29.03 °C
-    <<< ALERT reading #15: High temperature: 29.03 C > 28.0 C
+>>> SEND reading #1: 22.18 °C
+>>> SEND reading #2: 28.20 °C
+    <<< ALERT reading #2: High temperature: 28.20 C > 28.0 C
+>>> SEND reading #3: 27.52 °C
+>>> SEND reading #4: 29.28 °C
+    <<< ALERT reading #4: High temperature: 29.28 C > 28.0 C
+>>> SEND reading #5: 31.87 °C
+    <<< ALERT reading #5: High temperature: 31.87 C > 28.0 C
+>>> SEND reading #6: 20.36 °C
+>>> SEND reading #7: 30.54 °C
+    <<< ALERT reading #7: High temperature: 30.54 C > 28.0 C
+>>> SEND reading #8: 30.19 °C
+    <<< ALERT reading #8: High temperature: 30.19 C > 28.0 C
+>>> SEND reading #9: 20.88 °C
+>>> SEND reading #10: 24.63 °C
+>>> SEND reading #11: 28.91 °C
+    <<< ALERT reading #11: High temperature: 28.91 C > 28.0 C
+>>> SEND reading #12: 30.99 °C
+    <<< ALERT reading #12: High temperature: 30.99 C > 28.0 C
+>>> SEND reading #13: 20.62 °C
+>>> SEND reading #14: 26.32 °C
+>>> SEND reading #15: 21.42 °C
 Bidirectional stream finished.
 ```
 </details>
@@ -77,20 +77,58 @@ Bidirectional stream finished.
 
 ```text
 ...
-[Monitor] #5 WindowsSensor: 25.15 C
-[Monitor] #6 WindowsSensor: 31.66 C
-[Monitor]   -> ALERT for reading #6
-[Monitor] #7 WindowsSensor: 24.95 C
-[Monitor] #8 WindowsSensor: 20.37 C
-[Monitor] #9 WindowsSensor: 20.63 C
-[Monitor] #10 WindowsSensor: 27.96 C
-[Monitor] #11 WindowsSensor: 27.26 C
-[Monitor] #12 WindowsSensor: 29.19 C
-[Monitor]   -> ALERT for reading #12
-[Monitor] #13 WindowsSensor: 27.42 C
-[Monitor] #14 WindowsSensor: 23.58 C
-[Monitor] #15 WindowsSensor: 29.03 C
-[Monitor]   -> ALERT for reading #15
-[Monitor] Stream closed: 15 readings, 7 alerts
+Stream opened
+#1 WindowsSensor: 22.18 C
+#2 WindowsSensor: 28.20 C
+   -> ALERT for reading #2
+#3 WindowsSensor: 27.52 C
+#4 WindowsSensor: 29.28 C
+   -> ALERT for reading #4
+#5 WindowsSensor: 31.87 C
+   -> ALERT for reading #5
+#6 WindowsSensor: 20.36 C
+#7 WindowsSensor: 30.54 C
+   -> ALERT for reading #7
+#8 WindowsSensor: 30.19 C
+   -> ALERT for reading #8
+#9 WindowsSensor: 20.88 C
+#10 WindowsSensor: 24.63 C
+#11 WindowsSensor: 28.91 C
+   -> ALERT for reading #11
+#12 WindowsSensor: 30.99 C
+   -> ALERT for reading #12
+#13 WindowsSensor: 20.62 C
+#14 WindowsSensor: 26.32 C
+#15 WindowsSensor: 21.42 C
+ Stream closed: 15 readings, 7 alerts
+```
+</details>
+
+### Task 2: Concurrency, deadlines, and stream cancellation
+
+1. **`streaming_server.py`:** changed `WatchPrices` to allow up to `100` updates with a `0.5 s` sleep per tick.
+2. **`remote_client.py`:** added `run_deadline_test`, which calls `WatchPrices` with `updates=100` and `timeout=2.0`.
+3. **Run and test:** the client received 4 updates, then got `DEADLINE_EXCEEDED` at 2.00 s. The server log showed `Subscription cancelled.`
+4. **Explanation:** after 2 s, the client cancels the call. The cancellation travels through the ngrok tunnel to the server, so `context.is_active()` becomes `False` and the server stops sending prices early. This frees the server thread.
+
+<details>
+<summary>Client output (<code>remote_client.py</code>)</summary>
+
+```text
+=== WatchPrices with 2 s deadline ===
+ 0.22s  Update 1 | Price $100.16
+ 0.72s  Update 2 | Price $99.60
+ 1.21s  Update 3 | Price $99.07
+ 1.72s  Update 4 | Price $100.41
+ 2.01s  gRPC error: StatusCode.DEADLINE_EXCEEDED (Stream removed (Deadline Exceeded))
+Received 4 of 100 updates before the deadline.
+```
+</details>
+
+<details>
+<summary>Server log (<code>server.log</code>)</summary>
+
+```text
+Subscription cancelled.
 ```
 </details>
