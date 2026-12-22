@@ -15,7 +15,7 @@ import streaming_pb2_grpc
 
 # Replace this address with the one printed by ngrok.
 # Do not include "tcp://".
-SERVER_ADDRESS = "6.tcp.ngrok.io:28900"
+SERVER_ADDRESS = "6.tcp.us-cal-1.ngrok.io:25000"
 
 def temperature_generator():
     """Generate five simulated temperature measurements."""
@@ -79,6 +79,20 @@ def run_bidirectional(channel):
     receiver.join(timeout=10)  # wait for the server to close its side
     print("Bidirectional stream finished.")
 
+# NEW TASK2
+def run_deadline_test(channel):
+    market = streaming_pb2_grpc.MarketServiceStub(channel)
+    request = streaming_pb2.StockRequest(symbol="AAPL", updates=100)
+    start = time.time()
+    received = 0
+    try:
+        for price in market.WatchPrices(request, timeout=2.0):
+            received += 1
+            print(f"{time.time() - start:5.2f}s  Update {price.sequence} | Price ${price.price:.2f}")
+    except grpc.RpcError as error:
+        print(f"{time.time() - start:5.2f}s  gRPC error: {error.code()} ({error.details()})")
+    print(f"Received {received} of 100 updates before the deadline.")
+    
 def main():
     # Create a channel to the remote Colab server through ngrok.
     with grpc.insecure_channel(SERVER_ADDRESS) as channel:
@@ -119,6 +133,10 @@ def main():
             #NEW TASK1
             print("\n=== MonitorTemperatures ===")
             run_bidirectional(channel)
+            
+            # TASK2
+            print("\n=== WatchPrices with 2 s deadline ===")
+            run_deadline_test(channel)
 
         except grpc.RpcError as error:
             print("gRPC error:", error.code())
