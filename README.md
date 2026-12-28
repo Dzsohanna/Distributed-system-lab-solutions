@@ -132,3 +132,54 @@ Received 4 of 100 updates before the deadline.
 Subscription cancelled.
 ```
 </details>
+
+## Lab 3
+
+### Task 1: Failure handling and fallback to Worker 1
+
+1. **`Head.ipynb` (`head_app.py`):** in `VoteGateway.vote`, replaced `raise HTTPException(status_code=502, ...)` with a printed warning and `return await self.box.record.remote(vote.choice, vote.vote_id, "Worker 1 (Fallback)")`.
+2. **`Head.ipynb` (install cell):** pinned Ray to `2.60.0`, because `ray start` in version `2.61` fails without an authentication token.
+3. **`Client.ipynb`:** added a check that expects 100 votes in total: 50 from `Worker 1` and 50 from `Worker 1 (Fallback)`.
+4. **Run and test:** first ran the batch with both workers online (50 / 50). Then stopped the Worker 2 server, reset the tally and sent the 100 votes again. All 100 succeeded, with the same tally as before.
+5. **Explanation:** when Worker 2 is down, the Head catches the error and records the vote itself, so no vote is lost. The `vote_id` stays the same, so no vote is counted twice.
+
+<details>
+<summary>Client output, both workers online</summary>
+
+```text
+Tally: {'Burgers': 28, 'Pizza': 38, 'Tacos': 34}
+Total: 100
+Processed by: {'Worker 1': 50, 'Worker 2': 50}
+HTTP failures: 0
+PASS: 100 unique votes, 0 lost updates, both Colab VMs handled votes.
+```
+</details>
+
+<details>
+<summary>Client output, Worker 2 stopped</summary>
+
+```text
+Elapsed seconds: 8.28
+Returned responses: 100
+vote-000 Worker 1 5c6e2b674cb8 OK
+vote-001 Worker 1 (Fallback) 5c6e2b674cb8 OK
+vote-002 Worker 1 5c6e2b674cb8 OK
+vote-003 Worker 1 (Fallback) 5c6e2b674cb8 OK
+...
+{'tally': {'Burgers': 28, 'Pizza': 38, 'Tacos': 34}, 'total': 100, 'processed_by': {'Worker 1': 50, 'Worker 1 (Fallback)': 50}, 'worker2_configured': True}
+PASS: Worker 2 was down, but all 100 votes were counted.
+```
+</details>
+
+<details>
+<summary>Head log</summary>
+
+```text
+WARNING: Worker 2 failed for vote-009 (HTTPStatusError); falling back to Worker 1
+WARNING: Worker 2 failed for vote-001 (HTTPStatusError); falling back to Worker 1
+WARNING: Worker 2 failed for vote-003 (HTTPStatusError); falling back to Worker 1
+WARNING: Worker 2 failed for vote-005 (HTTPStatusError); falling back to Worker 1
+WARNING: Worker 2 failed for vote-015 (HTTPStatusError); falling back to Worker 1
+...
+```
+</details>
