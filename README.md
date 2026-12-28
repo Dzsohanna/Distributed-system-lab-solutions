@@ -183,3 +183,20 @@ WARNING: Worker 2 failed for vote-015 (HTTPStatusError); falling back to Worker 
 ...
 ```
 </details>
+
+### Task 2: Async actor and race conditions
+
+1. **`Head.ipynb` (`head_app.py`):** temporarily changed `BallotBox.record` to `async def` and added `await asyncio.sleep(0.05)` before `self.seen.add(vote_id)`.
+2. **`Head.ipynb` (new cells):** added a test where 10 threads send the same `vote_id` at the same time, and a cell that deletes the old `BallotBox` so that the changed code is loaded.
+3. **Run and test:** the sync version always counted the vote once. The async version counted it more than once, and the number changed from run to run, because it depends on timing.
+4. **What goes wrong:** at the `await`, the actor starts the other calls. Every call that arrives before the `vote_id` is saved in `seen` counts the same vote again.
+5. **Why the sync version is safe:** the actor finishes one call before starting the next. The first call saves the `vote_id`, so all the others are duplicates.
+
+<details>
+<summary>Test output</summary>
+
+```text
+sync:            {'tally': {'Burgers': 0, 'Pizza': 1, 'Tacos': 0}, 'total': 1, 'processed_by': {'Worker 1': 1}, 'worker2_configured': False}
+async (one run): {'tally': {'Burgers': 0, 'Pizza': 10, 'Tacos': 0}, 'total': 1, 'processed_by': {'Worker 1': 10}, 'worker2_configured': False}
+```
+</details>
