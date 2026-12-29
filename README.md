@@ -200,3 +200,36 @@ sync:            {'tally': {'Burgers': 0, 'Pizza': 1, 'Tacos': 0}, 'total': 1, '
 async (one run): {'tally': {'Burgers': 0, 'Pizza': 10, 'Tacos': 0}, 'total': 1, 'processed_by': {'Worker 1': 10}, 'worker2_configured': False}
 ```
 </details>
+
+## Lab 4
+
+### Task 1: Fault tolerance and message buffering
+
+1. **Consumer stopped:** `producer_cluj` kept sending readings, and the `Ready` count of `temp_queue_cluj` kept growing for as long as the consumer was offline. The Mures pair was not affected.
+2. **Consumer restarted:** it processed all the waiting messages in order and no reading was lost, but the running average started again from the first message.
+
+**Question 1. Why did `producer_cluj` continue working normally while `consumer_cluj` was offline?**
+The producer sends its messages to RabbitMQ, not directly to the consumer, so it does not need the consumer to be online. RabbitMQ kept the messages in `temp_queue_cluj` until the consumer came back.
+
+**What happens to the consumer's in-memory running average when the container restarts?**
+It is lost. `total_temp` and `reading_count` exist only in the memory of the consumer process, so they start again from 0. The average was 4.99 °C before the stop, and 5.74 °C after the restart, which is the value of the first waiting reading.
+
+<details>
+<summary>Consumer log (<code>docker logs consumer_cluj</code>)</summary>
+
+```text
+...
+[Cluj Consumer] RECEIVED at 14:44:05: 1.73°C | Computed Avg: 5.02°C
+[Cluj Consumer] RECEIVED at 14:44:09: 1.16°C | Computed Avg: 4.99°C
+[Cluj Consumer] Waiting for messages on 'temp_queue_cluj'...
+[Cluj Consumer] RECEIVED at 14:44:13: 5.74°C | Computed Avg: 5.74°C
+[Cluj Consumer] RECEIVED at 14:44:17: 1.23°C | Computed Avg: 3.49°C
+[Cluj Consumer] RECEIVED at 14:44:21: 0.4°C | Computed Avg: 2.46°C
+...
+```
+</details>
+
+### Task 2: Message acknowledgments (`basic_ack`)
+
+**Question 2. What would happen if `consumer_cluj` crashed after receiving a message, but before executing `ch.basic_ack(...)`?**
+The message would not be lost. RabbitMQ deletes a message only after the `ack`, so it would put it back in the queue and deliver it again when the consumer restarts. With `prefetch_count=1`, at most one message has to be redelivered.
